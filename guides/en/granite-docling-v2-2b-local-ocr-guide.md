@@ -35,6 +35,8 @@ What it emits is counterintuitive: not Markdown, but a pile of coordinate-tagged
 
 Every element on the page gets a bounding box—even tiny text inside figures—mapped as `x0 y0 x1 y1` on a `512 x 512` grid. Tables use OTSL cell tokens, and formulas go straight to LaTeX.
 
+<img src="https://img.freeaidog.com/images/blog/granite-docling-v2-doclang.webp" alt="Granite Docling V2 DocLang two-column page and coordinate-tagged XML comparison" />
+
 Why take the extra step? Every tag and coordinate is a single token, saving a huge chunk of output length compared to raw HTML. The schema is rigid enough for mechanical validation before `docling-core` converts it losslessly to Markdown, HTML, or JSON.
 
 One question remains: on ultra-dense financial tables with hundreds of coordinate tags per page, does output length drag latency down? The model card gives no latency distribution for extreme tables, so that waits until I run a real filing PDF through it.
@@ -48,6 +50,8 @@ The model card pools ten benchmarks totaling `20,502` pages. `granite-docling-v2
 Language coverage specifically targets Chinese, Japanese, Korean, and mixed Chinese-English pages. Handwritten forms work too, though the authors admit printed text remains noticeably more accurate.
 
 Throughput numbers are split: on a single H100 with vLLM and MTP speculative decoding, it hits 10 pages per second; without speculative decoding, 7 pages per second. On consumer GPUs, forget those numbers. One to two seconds per page for local knowledge-base chunking is plenty.
+
+<img src="https://img.freeaidog.com/images/blog/granite-docling-v2-speed-bench.webp" alt="Granite Docling V2 2B and 500M accuracy vs H100 throughput across 20,502 pages" />
 
 ---
 

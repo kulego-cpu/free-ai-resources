@@ -23,7 +23,7 @@ featured: true
 
 很多文章写“2B 模型 4GB 显存随便跑”，这纯属拍脑门。
 
-`granite-docling-v2-2b` 默认放出来的 `model.safetensors` 是 `5.01 GB`。如果你直接用 `transformers` 默认精度往 6GB 显存的 RTX 3060 笔记本上塞，加上推理时的图像编码器和 KV Cache，大概率当场 OOM。
+`granite-docling-v2-2b` 默认放出来的 `model.safetensors` 是 `5.01 GB`。如果你直接用 `transformers` 默认精度往 6GB 显存的 RTX 3060 笔记本上塞，加上推理时的图像编码器和 KV Cache，大概率当场 OOM。6GB 笔记本显卡还能不能抢救一下？除非切到 4-bit 量化或者把视觉塔外的数据卸载到内存，否则别硬扛。
 
 8GB 显存的桌面卡能稳稳吃下原版权重。不过留给并发批处理的余量不多。至于 8GB 内存的 MacBook Air，直接跑 BF16 会顶到内存交换区。建议切到 MLX 量化版，或者干脆换 IBM 同批放出来的 `500M` 小兄弟 `granite-docling-v2-500m`。
 
@@ -34,6 +34,8 @@ featured: true
 它吐的东西有点反直觉——不是 Markdown，是带坐标的一坨 XML，模型卡管它叫 `DocLang`。
 
 整页元素全带坐标，连图片里那行小字都被框了出来——一律是 `512 x 512` 网格下的 `x0 y0 x1 y1`。表格用 OTSL 单元格标记，公式直接转成 LaTeX。
+
+<img src="https://img.freeaidog.com/images/blog/granite-docling-v2-doclang.webp" alt="Granite Docling V2 DocLang 双栏文档与带坐标 XML 标记对照示意图" />
 
 为什么要多绕这一步？因为标签和坐标都是单 Token。整页结构化输出比直接吐 HTML 省了一大截 Token。而且格式足够死板，可以直接用程序做机械校验，再用 `docling-core` 无损转成 Markdown、HTML 或 JSON。
 
@@ -48,6 +50,8 @@ featured: true
 语种支持上，它专门强化了中文、日文、韩文以及中英混排页面。手写体表单也能认。但作者自己也坦白：印刷体准确率明显高于手写体。
 
 吞吐数字挺分裂：H100 挂 vLLM、开 MTP 投机解码，10 页/秒；关了投机解码掉到 7 页/秒。消费卡——别惦记这数了。单页一两秒的本地知识库切片，够用。
+
+<img src="https://img.freeaidog.com/images/blog/granite-docling-v2-speed-bench.webp" alt="Granite Docling V2 2B 与 500M 在 20502 页基准上的准确率与 H100 吞吐对比图" />
 
 ---
 

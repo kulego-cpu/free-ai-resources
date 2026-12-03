@@ -35,6 +35,8 @@ featured: true
 
 ページ上の全要素に座標が付き、図の中の小さな文字まで `512 x 512` グリッドの `x0 y0 x1 y1` で囲まれる。表は OTSL セルタグ、数式はそのまま LaTeX になる。
 
+<img src="https://img.freeaidog.com/images/blog/granite-docling-v2-doclang.webp" alt="Granite Docling V2 DocLang の 2 段組文書と座標付き XML マークアップ比較図" />
+
 なぜひと手間かけるのか。タグも座標もすべて 1 トークンで表現されるため、生の HTML を吐くよりトークン消費を大幅に抑えられる。形式が厳格なので機械的なバリデーションが効き、`docling-core` を通して Markdown、HTML、JSON へ無劣化で変換できる。
 
 ただ一つ気になる点がある。1 ページに何百もの座標タグが並ぶ超密集の決算表スキャンだと、出力長が伸びてレイテンシが悪化しないだろうか。モデルカードには極端な密集表の遅延分布が載っていないため、ここは実際の決算 PDF を通して確かめるしかない。
@@ -48,6 +50,8 @@ featured: true
 言語面では中国語、日本語、韓国語、および日中英混在ページが強化されている。手書き帳票も読めるが、著者自身も印刷文字のほうが精度は明確に高いと認めている。
 
 スループットは極端だ。H100 単機で vLLM と MTP 投機デコーディングを有効にして毎秒 10 ページ、無効で毎秒 7 ページ。コンシューマー GPU ではこの数字は忘れよう。ローカル知識ベースの PDF スライス処理なら、1 ページ 1〜2 秒の遅延で十分実用になる。
+
+<img src="https://img.freeaidog.com/images/blog/granite-docling-v2-speed-bench.webp" alt="Granite Docling V2 2B と 500M の 20,502 ページ精度および H100 スループット比較" />
 
 ---
 

@@ -35,6 +35,8 @@ featured: true
 
 페이지 안의 모든 요소에 좌표가 달린다. 심지어 그림 속 작은 글씨까지 `512 x 512` 격자 기준 `x0 y0 x1 y1`으로 잡힌다. 표는 OTSL 셀 토큰을 쓰고 수식은 바로 LaTeX로 변환한다.
 
+<img src="https://img.freeaidog.com/images/blog/granite-docling-v2-doclang.webp" alt="Granite Docling V2 DocLang 2단 문서 및 좌표 포함 XML 마크업 비교" />
+
 왜 한 단계를 더 거칠까? 태그와 좌표가 모두 단일 토큰이라 생 HTML을 뱉는 것보다 토큰 소모를 크게 줄여주기 때문이다. 형식이 엄격해 프로그램으로 기계적 검증이 가능하며, `docling-core`를 통해 Markdown, HTML, JSON으로 무손실 변환된다.
 
 다만 한 가지 의문이 남는다. 페이지당 좌표 태그가 수백 개씩 몰리는 초고밀도 재무제표 스캔본에서는 출력 길이가 길어져 지연 시간이 늘어나지 않을까? 모델 카드에는 극단적 밀집 표의 지연 분포가 없어 실제 재무제표 PDF를 돌려봐야 알 수 있다.
@@ -48,6 +50,8 @@ featured: true
 언어 지원은 한국어, 중국어, 일본어와 영문 혼용 페이지가 강화됐다. 손글씨 양식도 읽지만 저자들도 인쇄체 정확도가 확실히 더 높다고 밝힌다.
 
 처리량 수치는 극단적이다. H100 단일 카드에서 vLLM과 MTP 추측 디코딩을 켜면 초당 10페이지, 끄면 초당 7페이지다. 소비자용 그래픽카드에서는 이 숫자를 기대하지 말자. 로컬 지식 베이스 PDF 슬라이싱 용도라면 페이지당 1~2초 지연으로 충분하다.
+
+<img src="https://img.freeaidog.com/images/blog/granite-docling-v2-speed-bench.webp" alt="Granite Docling V2 2B 및 500M 20,502페이지 정확도 대비 H100 처리량 비교" />
 
 ---
 
