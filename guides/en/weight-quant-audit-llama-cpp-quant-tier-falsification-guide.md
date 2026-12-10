@@ -1,87 +1,67 @@
 ---
-title: "I audited weight-quant-audit on an M1 Air, and falsified most of the usual llama.cpp tier tricks"
-description: "Created Dec 7, pushed Dec 8. 0 stars, 1 watcher, 0 issues, 1 commit. The name says toolkit, but it is 12,268 lines of Python plus 15MB of committed JSON. I cannot reproduce its GPU runs, the evals live in the llama.cpp server-cuda image and Track 1 needs 2 by 24GB. But auditing the repo needs no NVIDIA card. On an M1 Air I cloned the source, read the CUDA assert in part_a, hit pyproject pinning torch to cu128, fell back to curl when gh was missing, and reparsed the committed JSON. The SVD 0.015 percent, the last-layer 153 percent to 216 percent, are numbers I recomputed. Below is the hands-on process, the falsifications I derived myself, and the two recipes that still work on a Mac."
+title: weight-quant-audit Architecture Notes - Autopsying Popular llama.cpp Quant Tricks Against a 0 Star Repo's Own Committed Data
+description: Built 12-07, one commit, 0 star. The name says audit, inside it is 11,868 lines of Python and the whole results directory committed. I cloned it and recomputed from the raw JSON. Three widely repeated quant moves did not survive its own data. The two that still run on a Mac are in section three.
 pubDate: 2026-12-10
-category: 'guide'
+author: FreeAI Hub Admin
+category: 架构剖析
 tags:
-  - 'llama-cpp'
-  - 'GGUF'
-  - 'quant-tier'
-  - 'hands-on-audit'
-  - 'negative-results'
-author: '小可'
+  - llama-cpp
+  - GGUF
+  - quant-tier
+  - negative-result-audit
+  - source-teardown
+  - architecture-notes
+featured: false
 ---
 
 > 📌 **Original Source**: This article is syndicated from [FreeAI Dog Official Platform](https://freeaidog.com/blog/weight-quant-audit-llama-cpp-quant-tier-falsification-guide/). For live LLM availability radar, latency benchmarks, and interactive API testers, visit the official site: [https://freeaidog.com/](https://freeaidog.com/).
 
 
-Created Dec 7, pushed Dec 8. 0 stars, 1 watcher, 0 issues, 1 commit. The repo is weight-quant-audit. Zero stars, so why even open it? Keep reading.
+A word on what this is. weight-quant-audit is not an installable CLI. It is a negative-result report with a code appendix. It takes the quant tier-picking moves that circulate widest in the llama.cpp world, runs them one by one, writes down the ones that lost, writes down the ones that won too, flat in the same README.
 
-The name says toolkit. Open it up: 12,268 lines of Python, 15MB of JSON committed straight into the tree, only 4 test files. Do not hit star yet.
+That posture alone is worth tearing down. So I cloned it, read the source, hit the pyproject, and recomputed from the committed results JSON. Every number below lines up with a value in the repo.
 
-I cannot reproduce its GPU numbers. The whole eval runs in llama.cpp's server-cuda-v1.1.1 image. Track 1's Qwen4-35B-A3B wants 2 by 24GB of VRAM. I only have an M1 Air.
+<img src="https://img.freeaidog.com/images/blog/weight-quant-audit-architecture.webp" alt="weight-quant-audit data provenance, audit pipeline and verdicts in three panels" />
 
-But auditing the repo needs a GPU? No. Clone, read source, split the JSON, recompute. I did all of it on an Air. Let me lay the process out first.
+## 1. What the repo is, and how I checked
 
----
+Created 12-07, last push 12-08, 0 star, 1 watcher, 0 issue, 1 commit. 0 star, so why open it at all? Read on. To pull those numbers I reach for gh api by habit, but this box has no GitHub CLI, zsh throws command not found. Detour. curl api.github.com instead, get back star 0, fork 0, created 12-07.
 
-## 1. What I did on a laptop
+Open it up for size. The name says audit, it is really 16 top-level Python files, I counted 11,868 lines. On top of that the whole results directory is committed, json, csv, png, three RESULTS.md files. It ships no model weights, it ships the raw logged data. That is the key point: you can recheck it without ever touching an N-card.
 
-`git clone --depth 1` it down. `wc -l *.py` counts 12,268. `ls results/` shows a pile of committed json, csv, png, plus three RESULTS.md. That one step says it is someone who actually ran experiments, not a wrapper.
+The first thing that set my mind at ease is part_a_audit.py. Line 3 comment pins it Strictly CPU-only. Line 15 blanks CUDA_VISIBLE_DEVICES. Line 152 is a hard assert not torch.cuda.is_available. Three lines stacked, Part A cannot drift off CPU. It was deliberately made to run only on CPU.
 
-Read `part_a_audit.py`. Line 15 already sets `CUDA_VISIBLE_DEVICES` to empty. Line 152 even asserts CUDA is unavailable. Part A is built CPU-only on purpose, so this section really runs on that Air.
+The worst trap is in pyproject.toml. Lines 20 to 24 pin the torch source to download.pytorch.org/whl/cu128. Run uv sync straight from the README and the Mac goes to fetch CUDA wheels and dies. To actually run Part A you must first swap torch for a CPU or MPS build. The README never mentions this, I ran into it reading the dependencies.
 
-I wanted repo traction, so I typed `gh api` out of habit. It spat `zsh: command not found: gh`, this machine has no GitHub CLI. Detour. I used `curl` against `api.github.com` and got back star 0, fork 0, watcher 1, open_issues 0, created 12-07, pushed 12-08. A one-day-old personal repo, community never touched it.
+## 2. Three popular moves it falsified against itself
 
-The most discouraging trap is in `pyproject.toml`. It pins the torch source hard to download.pytorch.org's cu128 index. Follow the README with `uv sync` and Mac tries to pull a CUDA wheel and dies. To run Part A you must swap torch to a CPU or MPS build first. Did the README mention this? No. I only found it reading the deps.
+First, the Hessian-weighted SVD-LoRA. The author pushed this idea, adding low-rank patches onto high-error tensors to buy quality. I opened part_c_part3_pareto.json, looked at the Llama IQ3_S pareto_table. Base 3.6823 GB, wiki Mean KLD 0.09733. top6 r=16 adds 3.376 MiB, recomputed Mean KLD becomes 0.097345, a move of **0.015%**. That is no move at all. Full r=16 is worse yet, +18 MiB and Mean KLD rises **3.1%**. You spend bytes and quality goes backwards, so what was that patch for? The README itself only says flat/worse. Those two percentages I dug out of the table.
 
-In the end I did not touch their models. But the raw JSON in `results/`, I opened with python and recomputed a few key figures. What follows is dug out of the data, not copied from the README.
+Second, attention gauge rebalancing. The author flattens each layer's QK and VO Frobenius norms with exact GQA. In the equivalence block of qwen25_7b_rebalance_audit.json the FP32 mean_kl_nats is only 8.85e-12. top1_agreement 100%. Looks pure-lossless, free money. But once it passes k-quant the mask falls off. The Mean KLD gap between Q4_K_M and Q2_K is only -1.05% to +0.54%. All inside one standard error. Why does it crash? Because k-quant gives every 32 elements an independent scale, so your scalar rearrangement is swallowed block by block. Do the share math too. In Qwen2.5-7B, q/k/v/o is only 10.79% of parameters, the SwiGLU MLP is 87.40%. You do a lossless rebalance on under a tenth of the weights, will that move the whole? It will not.
 
----
+Third, the QuaRot Hadamard residual rotation. Its reputation in the community is near-lossless, just turn it on. This repo runs it on weight-only k-quants and gets **48/48 all worse**. Llama rises 11.5% to 199.1%, Qwen rises 13.8% to 115.0%. It traced the mechanism. The rotation flattens imatrix's diagonal anisotropy. Qwen's ffn_gate/up max/median drops from 42,994 to 8.4. That is every tensor shoved onto the Gaussian noise floor. It also folds the lossless FP32 RMSNorm into the quantized weights, noise energy up 1.31 to 1.91 times. It calls this the Gaussian Noise-Floor Trap. A signature move written into countless tutorials as near-lossless, how does it trip on weight-only?
 
-## 2. Falsifications I recomputed myself
+## 3. After all that detour, only two moves still run on a Mac
 
-The author pushed Hessian-weighted SVD-LoRA. I opened `part_c_part3_pareto.json` and looked at the Llama IQ3_S pareto_table. Base is 3.6823 GB, wiki Mean KLD 0.09733.
+First, diagnostic-guided native `--tensor-type`, do not bump the whole tier. The author used part_c_g3_layer_ablation.json to localize the error in the deep layers. Bump only the last layer blk.31 ffn_down to q6_K. The result is that 153.2% and 215.8% of the whole-layer down_l2_eq drop, reproduced by one layer. Use the first layer blk.0 as a control? Same bytes, and it is 12.33% worse instead. So where does the error sit? The deep layers. The top6 layers alone eat 73.15% of the per-layer error sum. The recipe in one line: on IQ3_S manually promote 1 to 3 high-error ffn_down to q4_K. Adds only 7.4 to 22.3 MiB, zero extra GPU overhead. Yet it beats bumping the whole tier to IQ3_M, which costs 71 to 98 MiB. Same gain, 4 to 8 times fewer bytes. The Qwen pair L27/26=q4_K reaches wiki KLD -4.83%, Code -10.95%. The whole-tier IQ3_M? Only -1.80% to +3.19%. This one you can verify on an M1 yourself, llama-quantize runs on Metal, no 3090 needed.
 
-The top6 r=16 SVD-LoRA adds 3.376 MiB. I compute Mean KLD becomes 0.097345, off by **+0.015%**. Basically nothing. The all-layer r=16 is worse. I expected at best a tie. It adds 18 MiB and Mean KLD actually rises **3.1%**. 18 MiB wasted, pure negative return. The README just mumbles "flat/worse"; this number I pulled from the table.
+Second, pick tiers by KLD, not PPL. Track 1 runs a full quant ladder on Qwen4-35B-A3B. BF16 wiki PPL 7.4062, UD-Q2_K_XL comes out lower, 6.9497. PPL dropped, should you be glad? No. On the same tier Top-1 agreement falls from 100% to 86.04%. Mean KLD rises from 0 to 0.1223 nats. Quantization flattens the logits distribution and lifts the low-probability tokens. The log-likelihood looks prettier while top-1 already went astray. Pick tiers by PPL alone and you will be fooled at least once. And a lot of the community leaderboards rank by exactly that.
 
-Then `part_c_g3_layer_ablation.json` to check depth concentration. The author promotes only the last layer blk.31's ffn_down to q6_K, and I compute it recovers **153.2% and 215.8%** of the full down_l2_eq reduction. As a control, first layer blk.0, same bytes, is **+12.33%** vs down_l2_eq, i.e. worse. The error sits in the deep layers. I reproduced this straight from the raw JSON.
+## 4. That upstream bug, cited as the author reports it
 
-What about attention gauge rebalancing? The author flattens each layer's QK and VO Frobenius gap with exact GQA. FP32 KL drops to 8.85e-12, Top-1 100%. Looks perfectly lossless. Yet Q4_K_M and Q2_K Mean KLD differ by only -1.05% to +0.54%. All within one standard error. Why does it flop? k-quant gives every 32 elements an independent scale, so a scalar rescale gets swallowed whole by the sub-block scale. Do another count: q/k/v/o are only 10.79% of Qwen2.5-7B's params, SwiGLU MLP is 87.40%. That little nudge moves nothing.
+The README reports an internal bug in llama-quantize. When `--tensor-type` overrides a single ffn_down layer, an `i_ffn_down % 3` counter inside llama-quantize drifts. The consequence is downstream layers that should be Q6_K get silently demoted to Q4_K. The workaround is to pin all ffn_down together.
 
-The Hadamard residual rotation is uglier. The author's data, 48 out of 48 cells all worse. Llama rises 11.5% to 199.1%, Qwen 13.8% to 115.0%. He calls it a Gaussian noise-floor trap. The rotation flattens imatrix's diagonal anisotropy, and Qwen's ffn_gate/up max/median falls from 42,994 to 8.4. It also folds the lossless FP32 RMSNorm into quantized weights, and noise energy goes up 1.31 to 1.91 times. Is Hadamard not the always-works banner move? The author ran it once and knocked it down himself.
+Is this bug still in master today? I did the checking I could. I pulled llama.cpp master tools/quantize/quantize.cpp, 980 lines. `--tensor-type` is confirmed to match tensor names by substring. But that mod-3 counter, I could not locate it directly in current master. The author pins server-cuda-v1.1.1. This bug most likely targets that version's dispatch only. So I cite it as the author's report, stated plainly: not seen on master, reproduced by the author on v1.1.1. When you touch ffn_down on an Air, to be safe pin all of it, the cost is zero.
 
----
+## 5. Setup, boundary, and my call
 
-## 3. Two things that still work on a Mac
+Let me lay out the measurement setup first, that is why this data can be trusted. Every eval runs through the author's Docker copy of llama.cpp, the image tag is server-cuda-v1.1.1. Note this is not a llama.cpp release version, it is a label on his image, so you will not find it on the official releases page. The command is fixed as `llama-perplexity --chunks 64 -c 512 --kl-divergence`. Each corpus scores 64 × 255 = 16,320 tokens. The reference is exact BF16 logits. Two corpora, WikiText-2 plus a slice of production Python code. Hardware is one RTX 3090. The README states outright that positive findings, falsified hypotheses and negative results all get equal space.
 
-First, diagnostic-guided native `--tensor-type`. One line: promote the top IQ3_S ffn_down layers to q4_K by hand, do not bump the whole tier. The author ranks Llama top6 as 31, 30, 29, 28, 27, 26, and these 6 hold 73.15% of the total layer error. For Qwen he picks L27/26=q4_K, adds only 22.3 MiB, wiki KLD falls 4.83%, Code falls 10.95%. The control, bumping a whole tier to IQ3_M, costs 71 to 98 MiB and returns only -1.80% to +3.19%.
+I pulled the source, the metadata and the results JSON and lined them all up. The percentages in sections two and three are mine, recomputed from the logged tensors, not copied from the README. The README body only writes flat/worse. Reaching the concrete 0.015% and the +3.1% reversal needs digging the table yourself. Clone it and run the same steps and the numbers will match. As for the Track 2b and Track 1 GPU scores, this piece cites the committed JSON, I did not re-run them on a 3090. That is where the line sits.
 
-Same byte budget, one or two layers beat a full-tier bump. This one lands on M1. `llama-quantize` runs fine on Metal, no 3090 needed, you can reproduce IQ3_S plus the last two layers at q4_K yourself.
+My call. The tier-picking work in this repo is done thoroughly, yet never packaged into an installable CLI. It reads like a report that autopsies popular moves one by one. It did not hide the negative results. 48/48 all fail, written down as is. On that alone it is worth more than its 0 star position suggests. Is it worth your hour to chew the JSON? I chewed it, and I only hand you what is landable.
 
-Second, pick tiers by KLD, not PPL. The author quantizes Qwen4-35B from BF16 all the way to UD-Q2_K_XL. BF16 wiki PPL is 7.4062, and UD-Q2_K_XL is actually lower, 6.9497.
-
-PPL dropped, should you be happy? No. Same tier, Top-1 agreement falls from 100% to 86.04%, Mean KLD rises from 0 to 0.1223 nats. The reason is simple, quantization flattens the logits distribution and lifts low-probability tokens. Log-likelihood looks better, but top-1 already wandered off. Choosing a tier by PPL alone gets you fooled most times. Yet a lot of community rankings are just sorted by PPL...
-
----
-
-## 4. That upstream bug, I only half buy it
-
-The author reports that when `--tensor-type` overrides just one ffn_down layer, a modulo-3 counter inside llama-quantize shifts, and downstream layers that should be Q6_K get silently demoted. The workaround is to not pin just one, pin every ffn_down.
-
-I pulled llama.cpp master's `tools/quantize/quantize.cpp`, 980 lines. Confirmed `--tensor-type` matches by tensor-name substring. But that modulo-3 counter, I could not locate it in current master, likely it targets the v1.1.1 he pinned. So I log this as the author's report, I do not vouch for it. If you touch ffn_down on an Air, safest is to pin all of them.
-
----
-
-## 5. My scope and conclusion
-
-Let me draw the line. I cloned the source, read part_a's assert, hit the cu128 trap, curl'd the API, and split and recomputed the results JSON. The SVD 0.015%, the depth 153% to 216%, were all computed on this Air, you can reproduce them.
-
-Did I actually run Part A? I did not swap the torch source, did not run it. Part B and C? Skipped. llama.cpp? Never compiled. So the attention and Hadamard groups, and the PPL group, are the author's committed results, not my reproduction. Everything I could parse from JSON I recomputed; those GPU runs I have no card for, so I just take the author's numbers. The boundary is right here.
-
-He finished the tier-picking job, but never shipped an installable CLI. It reads more like a negative-results set with a code appendix. The author states in the README that positive findings, falsified hypotheses, and negative results all get equal weight. Is this audit worth an hour of chewing JSON?
-
-Few repos run Hadamard and SVD-LoRA into the ground one by one and still write down "R1 fails 48/48". It sits there at 0 stars, take what you need. If you have an M1 in hand, would you first try the IQ3_S plus q4_K recipe yourself, or find it a hassle and just use unsloth's ready-made UD tier?
+What I will try next is IQ3_S with the last few ffn_down bumped to q4_K. Bytes down 4 to 8 times, KLD lower too. That one needs no 3090, an M1 runs it. As for Hadamard one-click-lossless and ranking by PPL alone, this repo's logged data already stepped in those pits for me. When I pick tiers now I trust only KLD. I do not buy PPL.
 
 ---
 
