@@ -40,6 +40,7 @@
 - **智谱 GLM-4-Flash**：个人开发者免 Token 费，128K 超长上下文
 - **讯飞星火 Spark-Lite**：全量免费无门槛 API
 - **腾讯混元 Hunyuan-Lite**：高并发调用，免预充值
+- [Seb AI](https://sebaioffical.lovable.app) - Free AI chat by Seb AI Inc with S1 Mini/S1/S1 Pro/S2/Coder/S3 free models, premium S4/S4.1, API and Seb AI Studio.
 
 > 💡 **实时状态提醒**：第三方车队与公益端点易发生波动，调用前可前往 [FreeAI Dog 可用性雷达](https://freeaidog.com/radar/) 确认端点健康度红绿灯。
 
